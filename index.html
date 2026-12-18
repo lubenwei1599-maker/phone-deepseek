@@ -162,6 +162,18 @@
           <div id="balanceValue" class="balance-value">—</div>
           <div id="balanceDetail" class="balance-detail">连接后查询</div>
         </div>
+        <div class="usage-card" id="usageCard">
+          <div class="usage-card-head">
+            <span class="usage-card-title">用量透明</span>
+            <span id="usagePeriodBadge" class="period-badge">…</span>
+          </div>
+          <div class="usage-card-main"><span>累计估算花费</span><strong id="usageTotalSide">¥0</strong></div>
+          <div class="usage-card-sub"><span>本月 <strong id="usageMonthSide">¥0</strong></span><span id="usageRequestsSide">0 次请求</span></div>
+          <div class="budget-meter">
+            <div class="budget-track"><div id="budgetFillSide" class="budget-fill"></div></div>
+            <div id="budgetTextSide" class="budget-text">未设置月预算</div>
+          </div>
+        </div>
         <button id="openSettingsBtn" class="sidebar-action" type="button">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.2 13.5a1.6 1.6 0 00.32 1.76l.06.06a1.9 1.9 0 11-2.69 2.69l-.06-.06a1.6 1.6 0 00-1.76-.32 1.6 1.6 0 00-.97 1.47V19a1.9 1.9 0 11-3.8 0v-.09a1.6 1.6 0 00-1.05-1.47 1.6 1.6 0 00-1.76.32l-.06.06a1.9 1.9 0 11-2.69-2.69l.06-.06a1.6 1.6 0 00.32-1.76 1.6 1.6 0 00-1.47-.97H3a1.9 1.9 0 110-3.8h.09a1.6 1.6 0 001.47-1.05 1.6 1.6 0 00-.32-1.76l-.06-.06a1.9 1.9 0 112.69-2.69l.06.06a1.6 1.6 0 001.76.32h.08a1.6 1.6 0 00.97-1.47V3a1.9 1.9 0 113.8 0v.09a1.6 1.6 0 00.97 1.47 1.6 1.6 0 001.76-.32l.06-.06a1.9 1.9 0 112.69 2.69l-.06.06a1.6 1.6 0 00-.32 1.76v.08a1.6 1.6 0 001.47.97H21a1.9 1.9 0 110 3.8h-.09a1.6 1.6 0 00-1.47.97z"/></svg>
           <span>设置</span>
@@ -203,6 +215,10 @@
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 00-4 12.7c.6.5 1 1.2 1 2.3h6c0-1.1.4-1.8 1-2.3A7 7 0 0012 2z"/></svg>
             <span>深度思考</span>
           </button>
+          <button id="searchBtn" class="pill-btn search-btn" type="button" aria-pressed="false" title="联网搜索并给出处（需要 DeepSeek Flash；也能读取你消息里的链接）">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.7 2.6 4 5.6 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.6-4-9s1.3-6.4 4-9z"/></svg>
+            <span class="search-label">联网</span>
+          </button>
         </div>
       </header>
 
@@ -233,7 +249,7 @@
                 <span><strong>安排一顿晚饭</strong><small>一荤一素一汤，新手也会做</small></span>
               </button>
             </div>
-            <p class="welcome-foot">可以点输入框左边的图片按钮发照片或截图，让 DeepSeek Flash 帮你看图、认字；回复下方会显示本次 token 用量与估算费用。</p>
+            <p class="welcome-foot">支持发照片、文档 OCR、语音输入、联网搜索与来源引用；累计花费、预算预警和峰谷时段提示全部透明可见。</p>
           </div>
         </section>
         <section id="messages" class="messages" aria-live="polite"></section>
@@ -245,11 +261,20 @@
 
       <footer class="composer-area">
         <div class="composer-inner">
+          <div id="budgetBanner" class="budget-banner hidden" role="status"></div>
           <div id="composerAttachments" class="composer-attachments hidden" aria-label="待发送图片"></div>
+          <div id="composerDocs" class="composer-docs hidden" aria-label="待发送文档"></div>
           <div id="composer" class="composer">
             <input id="imageInput" class="hidden" type="file" accept="image/*" multiple aria-label="选择要发送的图片">
+            <input id="docInput" class="hidden" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md,.markdown,.csv,.json,.log,.html,.htm,.xml,.yaml,.yml,.js,.ts,.py,image/*" multiple aria-label="选择要识别或读取的文档">
             <button id="attachBtn" class="attach-btn" type="button" aria-label="添加图片" title="添加图片">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.8" cy="9.5" r="1.6"/><path d="M4 17l4.8-4.8a1.8 1.8 0 012.5 0l3.3 3.3M13 14l2-2a1.8 1.8 0 012.5 0L20 14.5"/></svg>
+            </button>
+            <button id="docBtn" class="attach-btn" type="button" aria-label="添加文档或 OCR" title="文档 / OCR（PDF、Word、PPT、图片、纯文本）">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg>
+            </button>
+            <button id="micBtn" class="attach-btn mic-btn" type="button" aria-label="语音输入" title="语音输入（再点一次结束）">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3M8.5 21h7"/></svg>
             </button>
             <textarea id="input" rows="1" placeholder="给 DeepSeek 发消息…" aria-label="输入消息" autocomplete="off" autocapitalize="sentences" spellcheck="false"></textarea>
             <button id="sendBtn" class="send-btn" type="button" aria-label="发送" title="发送">
@@ -262,7 +287,9 @@
           <div class="composer-meta">
             <span id="composerMode">Flash · 快速回答</span>
             <span class="meta-dot" aria-hidden="true">·</span>
-            <span>回复由 AI 生成，重要信息请核实 · 图片仅支持 Flash</span>
+            <span id="composerPeriod" class="price-period">…</span>
+            <span class="meta-dot" aria-hidden="true">·</span>
+            <span>回复由 AI 生成，重要信息请核实 · 图片/联网仅支持 Flash</span>
           </div>
         </div>
       </footer>
@@ -309,13 +336,46 @@
               <button id="savePassBtn" class="secondary-btn" type="button">修改口令</button>
             </div>
           </div>
+          <label class="setting-field" for="autoLockSelect">
+            <span class="setting-title">自动锁定</span>
+            <span class="setting-desc">无操作超过这段时间、或切到后台超过 30 秒后，自动锁定并清空内存里的聊天和 Key。聊天记录和图片本来就是加密保存的。</span>
+            <select id="autoLockSelect">
+              <option value="1">1 分钟</option>
+              <option value="3">3 分钟</option>
+              <option value="5">5 分钟</option>
+              <option value="15">15 分钟</option>
+              <option value="30">30 分钟</option>
+            </select>
+          </label>
         </section>
 
         <section class="settings-section">
           <h3>用量与余额</h3>
+          <div class="usage-panel">
+            <div class="usage-stat-grid">
+              <div class="usage-stat"><span>累计估算花费</span><strong id="usageTotal">¥0</strong></div>
+              <div class="usage-stat"><span>本月估算花费</span><strong id="usageMonth">¥0</strong></div>
+              <div class="usage-stat"><span>累计请求</span><strong id="usageRequests">0</strong></div>
+              <div class="usage-stat"><span>累计 tokens</span><strong id="usageTokens">0</strong></div>
+            </div>
+            <p id="usageBreakdown" class="usage-breakdown">对话 ¥0 · 语音 ¥0 · OCR ¥0</p>
+            <div class="period-note"><span id="usagePeriodBadgeSettings" class="period-badge">…</span><span>高峰：周一至周五 09:00–12:00、14:00–18:00（北京时间，不含法定节假日）；其余时段约 5 折。估算未单独判断法定节假日。</span></div>
+            <label class="setting-field" for="budgetInput">
+              <span class="setting-title">每月预算（人民币）</span>
+              <span class="setting-desc">填 0 或留空表示不设预算。达到 50% / 80% / 100% 时预警，超过 100% 后发送前会再确认。</span>
+              <div class="budget-input-row">
+                <input id="budgetInput" type="number" inputmode="decimal" min="0" step="any" placeholder="例如 10">
+                <button id="saveBudgetBtn" class="secondary-btn" type="button">保存预算</button>
+              </div>
+            </label>
+            <div class="budget-meter settings-meter">
+              <div class="budget-track"><div id="budgetFill" class="budget-fill"></div></div>
+              <div id="budgetHint" class="budget-text">未设置月预算</div>
+            </div>
+          </div>
           <div class="info-panel">
             <div class="info-panel-row"><span>当前官方余额</span><strong id="settingsBalanceText">—</strong></div>
-            <p>每条回复下方的 token 回执，来自 DeepSeek 接口返回的真实 <code>usage</code>。金额按官方 2026‑12‑18 公示价和当前时段估算（未单独判断法定节假日），实际扣费以开放平台账单为准。</p>
+            <p>每条回复下方的 token 回执，来自 DeepSeek 接口返回的真实 <code>usage</code>。累计花费是按官方 2026‑12‑18 公示价估算的（含对话、语音、OCR），实际扣费以开放平台账单为准。</p>
             <p>如果没看到余额立刻变化：短对话可能只花几分钱甚至几厘钱，且赠送余额会先扣。到官方的「用量信息」页能看到每一笔 token 记录。</p>
           </div>
           <div class="link-row">
@@ -352,10 +412,12 @@
             </div>
           </div>
           <div class="link-row">
-            <button id="exportBtn" class="secondary-btn" type="button">导出全部对话</button>
+            <button id="exportBtn" class="secondary-btn" type="button">导出加密完整备份</button>
+            <button id="importBackupBtn" class="secondary-btn" type="button">导入备份</button>
             <button id="clearAllBtn" class="secondary-btn danger-text" type="button">清空全部对话</button>
           </div>
-          <p class="settings-note">聊天记录、图片和加密后的 API Key 都只保存在这台手机的浏览器里。没有中间服务器；聊天和图片只发往 <code>api.deepseek.com</code>。清除 Safari 的网站数据会同时删除本机的 Key、聊天记录和图片（导出的 JSON 备份只包含文字，不包含图片文件）。</p>
+          <input id="backupFileInput" class="hidden" type="file" accept=".json,.dsbackup,application/json" aria-label="选择备份文件">
+          <p class="settings-note">聊天记录、图片、设置、用量和加密后的 API Key 都只保存在这台手机的浏览器里，且聊天记录/图片/用量用本机口令派生的密钥加密保存。没有中间服务器；请求只发往 <code>api.deepseek.com</code>。加密备份包含聊天、图片、设置、用量和预算（<strong>不包含 API Key</strong>，换手机导入后需重新填一次 Key）；备份密码只用于加密备份文件，忘了无法恢复。</p>
         </section>
 
         <div class="settings-footer">
@@ -372,6 +434,37 @@
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
     <img id="imageViewerImg" alt="图片大图">
+  </div>
+
+  <!-- 加密备份：导出 / 导入 -->
+  <div id="backupModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="backupTitle">
+    <div class="modal-card backup-card">
+      <div class="modal-head">
+        <div>
+          <p class="modal-kicker" id="backupKicker">加密备份</p>
+          <h2 id="backupTitle">导出完整备份</h2>
+        </div>
+        <button id="closeBackupBtn" class="icon-btn modal-x" type="button" aria-label="关闭备份对话框">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="backupDesc" class="backup-desc"></p>
+        <label class="field" for="backupPass">
+          <span class="field-label"><span id="backupPassLabel">设置备份密码</span><span class="field-aside">至少 8 位</span></span>
+          <input id="backupPass" type="password" autocomplete="new-password" placeholder="加密备份用的密码（与访问口令无关）">
+        </label>
+        <label class="field" id="backupPass2Field" for="backupPass2">
+          <span class="field-label"><span>再输入一次备份密码</span></span>
+          <input id="backupPass2" type="password" autocomplete="new-password" placeholder="确认备份密码">
+        </label>
+        <p id="backupError" class="form-error hidden" role="alert"></p>
+        <button id="backupSubmit" class="primary-btn" type="button">
+          <span class="btn-label">加密并下载备份</span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

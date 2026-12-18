@@ -1,55 +1,93 @@
-# 手机 DeepSeek · iPhone 独立版
+# 手机 DeepSeek · iPhone 独立版 v2.0.0
 
-一个只属于你自己的 DeepSeek 手机网页 App：不用安装第三方 App，不用写苹果快捷指令，**也不需要家里的电脑开着**。用手机流量、在任何 Wi‑Fi 下都能聊。
+一个只属于你自己的 DeepSeek 手机网页 App：不用安装第三方 App，不用写苹果快捷指令，**也不需要家里的电脑开着**。用手机流量、连任何 Wi‑Fi 都能聊。
 
 **直接打开：** <https://lubenwei1599-maker.github.io/phone-deepseek/>
 
-> 这个仓库里只有静态页面代码，**没有 API Key，没有聊天记录，也没有用户上传的图片**。API Key 是你之后在手机上首次设置时填写的，用口令加密后只保存在那台手机的浏览器里；聊天和图片请求由手机直接发往 `api.deepseek.com`。
+> 仓库里只有静态页面代码，**没有 API Key，没有聊天记录，也没有用户上传的图片**。API Key 和聊天数据都只保存在这台手机的浏览器里，并由访问口令派生出的密钥加密；请求由手机直接发往 `api.deepseek.com`。
 
 ## 在 iPhone 上安装（做一次）
 
 1. 用 iPhone 的 **Safari** 打开 <https://lubenwei1599-maker.github.io/phone-deepseek/>。
-2. 粘贴你自己的 DeepSeek API Key（在 [开放平台](https://platform.deepseek.com/api_keys) 创建），设置一个访问口令（至少 4 位，建议 6 位以上）。
+2. 粘贴自己的 DeepSeek API Key（在 [开放平台](https://platform.deepseek.com/api_keys) 创建），设置访问口令（至少 4 位，建议 6 位以上）。
 3. 点「保存并开始使用」。
 4. 点 Safari 底部的「分享」→「添加到主屏幕」→「添加」。
-5. 以后点桌面的星形图标进入，输入口令解锁即可。
+5. 以后从桌面星形图标进入，输入口令解锁即可。
 
-> 如果当前网络打不开 `github.io`，请先打开 VPN，或告诉我改用 Cloudflare Pages。
+> 如果当前网络打不开 `github.io`，请先打开 VPN。
 
-## 它和电脑版的区别
+## v2.0.0 新功能
 
-| | 电脑局域网版 | iPhone 独立版（本仓库） |
-|---|---|---|
-| 需要电脑开着吗 | 需要 | **不需要** |
-| 需要和电脑同一个 Wi‑Fi 吗 | 需要 | **不需要**，手机能上网就行 |
-| API Key 存在哪 | 电脑的 `data/config.json` | **这台手机浏览器里**（口令加密：PBKDF2‑SHA256 + AES‑256‑GCM） |
-| 请求路径 | 手机 → 电脑 → DeepSeek | 手机浏览器 → DeepSeek（官方 CORS） |
-| 聊天记录 | 该电脑浏览器 localStorage | 这台手机浏览器 localStorage |
-| 图片 | 无 | 相册/拍照选图，压缩后存 IndexedDB，仅支持 Flash |
-| 每条回答的 token 用量、估算费用、官方余额 | 有 | 有 |
+### 隐私：聊天记录加密、自动锁定、完整备份
+
+- **API Key、聊天记录、图片、设置、用量与预算全部加密保存**：访问口令经 PBKDF2‑SHA256（21 万次）派生出密钥，再随机生成一把数据密钥（AES‑256‑GCM），聊天记录、文档文字、图片密文和累计用量都用它加密。浏览器存储里没有明文聊天或明文图片。
+- **旧版自动迁移**：v1.1.0 的明文聊天记录和 IndexedDB 图片会在下一次解锁时自动转成密文并删除旧明文，不需要手动导出。
+- **自动锁定**：设置里可选 1 / 3 / 5 / 15 / 30 分钟无操作自动锁定；切到后台超过 30 秒再回来也会锁定。锁定时会清空内存中的聊天内容、待发送附件和解密密钥，回到口令解锁页。打开系统相册/文件选择器不会误触后台锁定。
+- **加密完整备份**：设置 → 导出加密完整备份。导出的 `.dsbackup.json` 用你另外设置的备份密码加密（PBKDF2‑SHA256 + AES‑256‑GCM），包含全部聊天、图片、文档文字、设置、用量和预算。备份密码只用于这个文件，**忘记了无法恢复**；备份**不包含 API Key**，换手机导入后重新填一次 Key 即可。
+- **导入备份**：设置 → 导入备份。选择备份文件、输入备份密码即可解密恢复；会覆盖当前本机聊天、图片、设置、用量和预算（API Key 不变）。错误密码不会改动现有数据。
+
+### 用量透明成为招牌
+
+- 侧边栏新增「用量透明」卡片，实时显示**累计估算花费、本月花费、请求次数**和当前峰谷时段。
+- 每条回答仍然显示本次真实 `usage`、缓存命中、思考 token 和估算费用；累计花费是单独账本，删除/清空聊天不会抹掉历史累计（导出的备份会包含它）。
+- 设置里可填**每月预算（人民币，支持小数）**：50% 提醒、80% 接近上限、100% 用完预警；达到 80% 起主聊天区上方也有警示条，超过 100% 后发送前会再确认一次。
+- 累计花费包括对话模型费用，以及语音识别、OCR 的估算费用（面板里分项显示）。每次答复/识别完成后更新。
+- **峰谷时段实时提示**：输入区下方和「用量透明」卡片实时显示当前是「高峰时段 · 标准价」还是「空闲时段 · 约5折」。
+  - 高峰：北京时间周一至周五 09:00–12:00、14:00–18:00。
+  - 其余时段约五折；周末按空闲价。**法定节假日没有单独判断**，估算仅供参考，实际以 [DeepSeek 官方用量页](https://platform.deepseek.com/usage) 为准。
+
+### 联网搜索 + 来源引用
+
+- 顶栏新增「联网」按钮。开启后调用 DeepSeek 官方服务端工具 `deepseek_web_search`（并声明 `deepseek_read_url`，可尝试读取你消息里的链接），回答过程中显示「正在联网搜索… / 正在读取链接…」。
+- 回答下方列出**来源引用**（标题 + 可点击的原始链接）；官方返回的 `annotations` 和 `server_tool_calls` 会保存，并在追问时原样回传给模型（包括读取链接的 signature，多轮上下文不会丢）。
+- 联网搜索/读取链接目前只支持 **DeepSeek Flash**；在 Pro 下开启会自动切回 Flash，选 Pro 会关闭联网。
+- 官方文档提示：某些平台（如部分社交平台的登录墙、验证码、空壳页面）可能无法读取正文，失败时页面会给出提示。
+- 联网工具调用本身目前不计费（以官方为准），但搜索/网页内容会作为输入 token 计入模型费用。
+
+### 语音输入
+
+- 输入框旁新增麦克风按钮：点击开始录音（最长 110 秒），再点一次结束；录音在手机上转成 16 kHz 单声道 16‑bit PCM WAV，经本站本地路由直接发到 DeepSeek 官方语音识别 `/v1/tools/asr`，识别文字会追加到输入框，可继续编辑后再发送。
+- 首次会请求麦克风权限；需要 HTTPS（本站满足）。如果没有麦克风权限，请在系统/浏览器设置里允许，或使用 iPhone 键盘上的系统听写。
+- 官方 ASR 按音频时长计费（当前限时五折价 ¥0.39/小时，按秒进位）；页面按这个价格估算计入累计用量。识别成功的音频之外不会上传。
+
+### 文档 / OCR
+
+- 输入框旁新增文档按钮：支持纯文本类文件（txt / md / csv / json / 代码等，本地读取、不调用付费 OCR）和 PDF、Word（DOC/DOCX）、PowerPoint（PPT/PPTX）及图片等（调用 DeepSeek 官方 `/v1/tools/ocr`，`purpose` 为 `text_recognition`）。
+- 选中需要 OCR 的文件后、开始识别前会弹窗提示费用：官方 ¥1.5 / 1000 页（按识别成功页数计费）。识别出的逐页文字会清理 OCR 坐标标记，存在本机加密状态里，并作为「文档上下文」随提问发送；每条消息最多 3 个文档，单个最多保留约 6 万字（超出会提示截断）。
+- OCR 成功页数和估算费用计入累计用量。图片仍可直接用图片按钮发给 Flash 视觉理解；文档按钮里的图片则走 OCR 提取文字。
+
+## 功能一览
+
+- DeepSeek Flash / V4 Pro；深度思考（low / high / max）
+- 发图片/截图（每条最多 4 张，压缩为最长边 1600px 的 JPEG，仅 Flash 可看图）；图片本体在 IndexedDB 中加密保存
+- 流式输出、Markdown、表格、代码块复制、重新生成、停止生成
+- 每条回复真实 token usage、缓存命中、估算费用
+- 侧边栏 DeepSeek 官方 `/user/balance` 余额；每条回答后自动刷新
+- 系统提示词、自动锁定、加密聊天记录、加密完整备份导出/导入、清空对话
+- PWA：Service Worker 缓存页面外壳，可添加到主屏幕
+
+费用没有中间商，API 费用直接从你的 DeepSeek 开放平台余额扣（先赠金后充值）。页面内费用是按官方 2026‑12‑18 公示价与官方返回的 usage 估算，实际以官方账单为准。
+
+## 本地测试（全部假 DeepSeek，不花钱）
+
+用 `..\手机DeepSeek\runtime\node.exe` 在独立版目录运行：
+
+- `tests\browser-test.mjs`：界面/加密/解锁/更换 Key/改口令/锁定等 14 项
+- `tests\image-test.mjs`：图片上传压缩、image_url、Flash/Pro 切换、IndexedDB、大图查看、删除清理、4 张上限共 13 项
+- `tests\v2-test.mjs`：加密聊天与图片、自动锁定、预算和累计用量、联网搜索引用、语音 WAV→ASR、纯文本/OCR 文档、加密备份导出导入、旧版明文迁移共 11 项（其中后台自动锁定会真实等 30 秒）
+
+测试会在本地启动只挂 `/phone-deepseek/` 子路径的静态服务器，用无头 Chrome 和注入的假上游跑完整流程并生成截图。
 
 ## 安全说明
 
-- 访问口令不是摆设：API Key 用 PBKDF2‑SHA256（21 万次）派生密钥、AES‑256‑GCM 加密后才写入 `localStorage`；页面脚本里、网页源代码里都没有明文 Key。
-- 解锁后的 Key 只在内存里用于请求 `https://api.deepseek.com`；页面刷新或锁定后需要重新输入口令。
-- 页面有 CSP，只允许脚本从本站加载，网络请求只允许发往 `api.deepseek.com`。
-- **忘记口令无法找回**，只能到解锁页展开「忘记口令了？」清除本机数据并重新填写 Key（聊天记录也会一起清掉）。
-- 图片在上传前被压缩为最长边 ≤1600px 的 JPEG，存在浏览器 **IndexedDB**；只有发消息时才会传给 `api.deepseek.com`。图片请求受同一 CSP 限制，不会发往别处。清除 Safari 网站数据 / 重置应用会删除图片。
-- 不要把 API Key 发给任何人；如果怀疑泄露，立刻到开放平台删除/重建 Key。
-- 添加到主屏幕后，即使托管页面只是静态站点，也要保持能访问 `github.io` 或使用已缓存的界面；首次安装和每次升级页面需要联网。
-
-## 功能
-
-- DeepSeek Flash / V4 Pro；深度思考（low / high / max）开关
-- **发图片、截图**（每条最多 4 张）：点输入框左边的图片按钮从 iPhone 相册选图或拍照，可预览/删除/点开看大图。仅 **DeepSeek Flash** 支持看图；选 Pro 时添加图片会自动切到 Flash。图片在手机本机压成最长边 1600px 的 JPEG，再以 `image_url` data URL 发送。支持 JPEG / PNG / WebP / GIF（Safari 能解码的 HEIC 会自动转 JPEG，个别不支持的换截图即可）。
-- 流式输出、Markdown、表格、代码块复制、重新生成、停止生成
-- 每条回复下方显示 DeepSeek 返回的真实 token `usage`：输入、输出、缓存命中、估算费用
-- 侧边栏查询 DeepSeek 官方 `/user/balance` 余额，每条回答后自动刷新
-- 系统提示词、对话自动保存、导出 JSON、清空对话
-- 图片存在 IndexedDB，文字记录在 localStorage；导出的 JSON 只有文字和图片元数据，不含图片文件
-- PWA：Service Worker 缓存页面外壳，可「添加到主屏幕」全屏使用
-
-费用：没有中间商，API 费用直接从你的 DeepSeek 开放平台余额扣（先赠金后充值）。页面里的费用是按官方 2026‑12‑18 公示价按时段**估算**，实际以 [官方用量页](https://platform.deepseek.com/usage) 为准。平时用 Flash 即可，开深度思考或 Pro 会更贵。
+- 访问口令不是摆设：用它派生出的密钥包裹随机数据密钥，API Key、聊天记录、图片、文档文字和用量数据都以 AES‑256‑GCM 密文写入浏览器存储；页面源文件里没有 Key 或用户数据。
+- 解锁后的密钥和明文数据只在当前页面内存里；刷新、锁定、后台超时后需要重新输入口令。锁定会清空内存中的聊天与图片缓存。
+- 页面有 CSP：脚本只允许来自本站，网络连接只允许 `api.deepseek.com`（以及本站静态资源）；不加载第三方统计、广告或跟踪脚本。
+- **忘记访问口令无法找回**：只能到解锁页展开「忘记口令了？」清除本机数据并重新填写 Key（聊天记录会一起清掉）。清除前建议先导出加密备份。
+- 备份密码同样无法找回；忘记访问口令时，已导出的加密备份仍可用备份密码在重新设置后导入（但**备份不含 API Key**）。
+- 清除 Safari 网站数据 / 重置应用会删除本机的 Key、聊天记录、图片和备份前的本地数据；备份文件需要自己存到「文件」App 或别处。
+- 不要把 API Key、访问口令、备份密码或 GitHub 验证码发给任何人；怀疑 Key 泄露时立刻到开放平台删除/重建。
+- 页面托管在 GitHub Pages，首次安装和升级需要联网；离线时只能打开已缓存的界面外壳，聊天/搜索/语音/OCR 都需要网络。
 
 ## 部署说明
 
@@ -57,31 +95,30 @@
 
 - 仓库：<https://github.com/lubenwei1599-maker/phone-deepseek>
 - 在线地址：<https://lubenwei1599-maker.github.io/phone-deepseek/>
-- 所有页面路径均为相对路径，因此放在 `/phone-deepseek/` 子路径下也能正常使用 Service Worker 和 PWA。
-- 安全头在 `index.html` 的 CSP `<meta>` 里（GitHub Pages 不支持 `_headers` 文件；Cloudflare Pages 部署时 `_headers` 也会生效）。
-- `.nojekyll` 用于让 GitHub Pages 原样提供静态文件。
-
-本地测试（不连真实 DeepSeek、不花钱）：需要用 `..\手机DeepSeek\runtime\node.exe` 运行 `tests\browser-test.mjs`（原有界面/加密流程 14 项）与 `tests\image-test.mjs`（图片上传 13 项，覆盖压缩、image_url 请求、Flash/Pro 切换、IndexedDB 持久化、大图查看、删除清理以及 4 张上限）。它会在本地起一个只用 `/phone-deepseek/` 子路径的静态服务器，并用无头 Chrome + 注入的假 DeepSeek 跑完整流程。
+- 所有页面路径均为相对路径，适配 `/phone-deepseek/` 子路径。
+- CSP 在 `index.html` 的 `<meta>` 中（GitHub Pages 不支持 `_headers`；Cloudflare Pages 部署时 `_headers` 也会生效）。
+- `.nojekyll` 让 GitHub Pages 原样提供静态文件。
 
 ## 文件结构
 
 ```text
 手机DeepSeek-独立版/
-├─ index.html                 界面
+├─ index.html                 界面（含设置、备份弹窗）
 ├─ style.css
-├─ app.js                     界面逻辑（与电脑版基本共用）
-├─ local-api.js               浏览器内的“零服务器后端”：加密保存 Key、直连 DeepSeek、模拟 /api/*
+├─ app.js                     界面逻辑、加密存储、用量、搜索、语音、OCR、备份
+├─ local-api.js               浏览器内“零服务器后端”：凭据加密、本机数据密钥、直连 DeepSeek、本地 /api/*
 ├─ manifest.webmanifest       PWA 清单
-├─ sw.js                      Service Worker
+├─ sw.js                      Service Worker（当前缓存壳 v3）
 ├─ icon.svg / icons/          App 图标
 ├─ vendor/                    marked、DOMPurify（本地）
 ├─ _headers                   仅 Cloudflare Pages 使用的安全响应头
 ├─ .nojekyll                  GitHub Pages 不跑 Jekyll
 ├─ robots.txt                 不让搜索引擎收录
-├─ tests/browser-test.mjs     无头 Chrome 界面测试 + 截图
-└─ tests/image-test.mjs       图片上传测试 + 截图
+├─ tests/browser-test.mjs     无头 Chrome 界面/加密测试 + 截图
+├─ tests/image-test.mjs       图片上传测试 + 截图
+└─ tests/v2-test.mjs          v2 新功能测试 + 截图（v2-*.png）
 ```
 
 另有一份给手机用户看的完整说明：[使用说明.md](使用说明.md)。
 
-—— 手机 DeepSeek · iPhone 独立版 v1.1.0 · 2026‑12‑18
+—— 手机 DeepSeek · iPhone 独立版 v2.0.0 · 2026‑12‑18

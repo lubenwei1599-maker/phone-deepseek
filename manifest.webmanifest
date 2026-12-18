@@ -1,7 +1,7 @@
 {
   "name": "手机 DeepSeek",
   "short_name": "DeepSeek",
-  "description": "iPhone 独立版：用你自己的 DeepSeek API Key 在手机上直接对话、发图片，不需要电脑。每条回复都有用量回执。",
+  "description": "iPhone 独立版：用你自己的 DeepSeek API Key 在手机上直接对话、发图、联网搜索、语音输入、文档 OCR。加密聊天与图片、自动锁定、加密备份、用量透明与预算预警。",
   "lang": "zh-CN",
   "dir": "ltr",
   "id": "./",
