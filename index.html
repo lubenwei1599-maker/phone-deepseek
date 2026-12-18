@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.deepseek.com; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="robots" content="noindex,nofollow">
+  <title>手机 DeepSeek</title>
+  <meta name="description" content="iPhone 独立版：用你自己的 DeepSeek API Key，在手机上直接对话，不需要电脑。每条回答都有 token 用量回执。">
+  <meta name="theme-color" content="#0a0f1d">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="DeepSeek">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <!-- 启动中 -->
+  <div id="loadingScreen" class="screen loading-screen">
+    <div class="loading-box">
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="loadingText">正在打开…</p>
+      <button id="reloadBtn" class="secondary-btn hidden" type="button">重新加载</button>
+    </div>
+  </div>
+
+  <!-- 首次设置 -->
+  <section id="setupScreen" class="screen auth-screen hidden" aria-labelledby="setupTitle">
+    <div class="auth-shell">
+      <div class="auth-hero">
+        <div class="brand-logo brand-logo-xl" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="36" height="36"><path d="M12 2l2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3L12 2z" fill="currentColor"/></svg>
+        </div>
+        <p class="eyebrow">PRIVATE · DIRECT · YOURS</p>
+        <h1>把 DeepSeek API<br><span>装进手机桌面</span></h1>
+        <p class="lead">不装来路不明的 App，也不用折腾快捷指令。把页面添加到主屏幕，用手机流量也能直接和<strong>你自己的 DeepSeek 账户</strong>对话。</p>
+        <ul class="feature-list">
+          <li><span class="feature-check" aria-hidden="true">✓</span><span><strong>不需要电脑，只靠这台手机</strong><small>请求从手机直达 DeepSeek，不走第三方服务器</small></span></li>
+          <li><span class="feature-check" aria-hidden="true">✓</span><span><strong>Key 用口令加密后存在本机</strong><small>页面只显示掩码，不会上传给任何中间人</small></span></li>
+          <li><span class="feature-check" aria-hidden="true">✓</span><span><strong>每条回答都有用量回执</strong><small>输入、输出 token 与估算费用，一目了然</small></span></li>
+        </ul>
+      </div>
+
+      <div class="auth-card">
+        <div class="card-head">
+          <p class="card-kicker">首次设置</p>
+          <h2 id="setupTitle">花一分钟，接上你的 API</h2>
+          <p>只需要做一次。之后从主屏幕图标打开，像 App 一样用。</p>
+        </div>
+        <form id="setupForm" novalidate autocomplete="off">
+          <label class="field" for="setupKey">
+            <span class="field-label">
+              <span>DeepSeek API Key</span>
+              <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer">去开放平台获取 ↗</a>
+            </span>
+            <span class="secret-input">
+              <input id="setupKey" name="apiKey" type="password" placeholder="sk-…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+              <button class="icon-btn input-eye" id="toggleSetupKey" type="button" aria-label="显示或隐藏 API Key" title="显示 / 隐藏">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </span>
+            <span class="field-hint">Key 会用下面的口令加密后，只保存在这台手机的浏览器里；请求直达 DeepSeek 官方，不经过第三方服务器。</span>
+          </label>
+
+          <label class="field" for="setupPass">
+            <span class="field-label"><span>设置访问口令</span><span class="field-aside">至少 4 位</span></span>
+            <span class="secret-input">
+              <input id="setupPass" name="passcode" type="password" placeholder="只有你知道的口令" autocomplete="new-password" required>
+              <button class="icon-btn input-eye" id="toggleSetupPass" type="button" aria-label="显示或隐藏访问口令" title="显示 / 隐藏">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </span>
+            <span class="field-hint">手机每次重新打开都需要输入它来解锁应用、解密 API Key。它只保存在这台手机上。</span>
+          </label>
+
+          <label class="field" for="setupPass2">
+            <span class="field-label"><span>再输入一次口令</span></span>
+            <input id="setupPass2" type="password" placeholder="确认访问口令" autocomplete="new-password" required>
+          </label>
+
+          <p id="setupError" class="form-error hidden" role="alert"></p>
+          <button id="setupSubmit" class="primary-btn" type="submit">
+            <span class="btn-label">保存并开始使用</span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        </form>
+
+        <p class="small-print">设置完成后：在 iPhone Safari 里点「分享」→「添加到主屏幕」，以后从桌面的星形图标打开即可。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 登录 -->
+  <section id="loginScreen" class="screen auth-screen hidden" aria-labelledby="loginTitle">
+    <div class="auth-simple">
+      <div class="brand-logo brand-logo-lg" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="30" height="30"><path d="M12 2l2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3L12 2z" fill="currentColor"/></svg>
+      </div>
+      <p class="eyebrow">PRIVATE ACCESS</p>
+      <h1 id="loginTitle">欢迎回来</h1>
+      <p class="login-lead">输入访问口令，进入你的私人对话。</p>
+      <form id="loginForm" novalidate>
+        <label class="field" for="loginPass">
+          <span class="field-label"><span>访问口令</span></span>
+          <span class="secret-input">
+            <input id="loginPass" type="password" placeholder="请输入访问口令" autocomplete="current-password" required autofocus>
+            <button class="icon-btn input-eye" id="toggleLoginPass" type="button" aria-label="显示或隐藏访问口令" title="显示 / 隐藏">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </span>
+        </label>
+        <p id="loginError" class="form-error hidden" role="alert"></p>
+        <button id="loginSubmit" class="primary-btn" type="submit">
+          <span class="btn-label">进入对话</span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+      </form>
+      <details class="forgot">
+        <summary>忘记口令了？</summary>
+        <p>独立版没有服务器，口令无法找回或重置。只能清除这台手机上保存的 Key 和聊天记录，再重新填写 API Key。</p>
+        <button id="resetLocalBtn" class="secondary-btn danger-text forgot-reset" type="button">清除本机数据，重新开始</button>
+      </details>
+    </div>
+  </section>
+
+  <!-- 主界面 -->
+  <div id="appScreen" class="app hidden">
+    <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
+    <aside id="sidebar" class="sidebar" aria-label="对话列表">
+      <div class="sidebar-top">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 2l2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3L12 2z" fill="currentColor"/></svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-name">手机 DeepSeek</div>
+            <div class="brand-sub">私人 API 通道</div>
+          </div>
+          <button id="closeSidebarBtn" class="icon-btn sidebar-close" type="button" aria-label="收起对话列表">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <button id="newChatBtn" class="new-chat-btn" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>新对话</span>
+        </button>
+      </div>
+      <div class="sidebar-section-label">最近对话</div>
+      <nav id="chatList" class="chat-list"></nav>
+      <div class="sidebar-bottom">
+        <div class="balance-card" id="balanceCard">
+          <div class="balance-head">
+            <span class="balance-label"><span class="balance-dot" aria-hidden="true"></span>DeepSeek 账户余额</span>
+            <button id="refreshBalanceBtn" class="icon-btn tiny" type="button" aria-label="刷新余额" title="刷新余额">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 00-14.9-3M4 4v4h4M4 13a8 8 0 0014.9 3M20 20v-4h-4"/></svg>
+            </button>
+          </div>
+          <div id="balanceValue" class="balance-value">—</div>
+          <div id="balanceDetail" class="balance-detail">连接后查询</div>
+        </div>
+        <button id="openSettingsBtn" class="sidebar-action" type="button">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.2 13.5a1.6 1.6 0 00.32 1.76l.06.06a1.9 1.9 0 11-2.69 2.69l-.06-.06a1.6 1.6 0 00-1.76-.32 1.6 1.6 0 00-.97 1.47V19a1.9 1.9 0 11-3.8 0v-.09a1.6 1.6 0 00-1.05-1.47 1.6 1.6 0 00-1.76.32l-.06.06a1.9 1.9 0 11-2.69-2.69l.06-.06a1.6 1.6 0 00.32-1.76 1.6 1.6 0 00-1.47-.97H3a1.9 1.9 0 110-3.8h.09a1.6 1.6 0 001.47-1.05 1.6 1.6 0 00-.32-1.76l-.06-.06a1.9 1.9 0 112.69-2.69l.06.06a1.6 1.6 0 001.76.32h.08a1.6 1.6 0 00.97-1.47V3a1.9 1.9 0 113.8 0v.09a1.6 1.6 0 00.97 1.47 1.6 1.6 0 001.76-.32l.06-.06a1.9 1.9 0 112.69 2.69l-.06.06a1.6 1.6 0 00-.32 1.76v.08a1.6 1.6 0 001.47.97H21a1.9 1.9 0 110 3.8h-.09a1.6 1.6 0 00-1.47.97z"/></svg>
+          <span>设置</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button id="menuBtn" class="icon-btn menu-btn" type="button" aria-label="打开对话列表">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <div class="topbar-title-wrap">
+          <span class="topbar-kicker">私人对话</span>
+          <h1 id="topTitle" class="topbar-title">新对话</h1>
+        </div>
+        <div class="topbar-actions">
+          <div class="model-wrap">
+            <button id="modelBtn" class="pill-btn model-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+              <span class="model-dot" aria-hidden="true"></span>
+              <span id="modelBtnLabel">Flash</span>
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div id="modelMenu" class="model-menu hidden" role="listbox" aria-label="选择模型">
+              <button class="model-option" type="button" role="option" data-model="deepseek-flash" aria-selected="false">
+                <span class="model-option-icon">F</span>
+                <span class="model-option-text"><strong>DeepSeek Flash</strong><small>快、便宜，日常聊天首选</small></span>
+                <svg class="model-check" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+              </button>
+              <button class="model-option" type="button" role="option" data-model="deepseek-v4-pro" aria-selected="false">
+                <span class="model-option-icon pro">P</span>
+                <span class="model-option-text"><strong>DeepSeek V4 Pro</strong><small>更聪明、更稳，适合复杂问题</small></span>
+                <svg class="model-check" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+              </button>
+              <p class="model-menu-foot">价格不同，按量计费。回复下方会显示本次估算。</p>
+            </div>
+          </div>
+          <button id="thinkingBtn" class="pill-btn thinking-btn" type="button" aria-pressed="false" title="开启后，DeepSeek 会先深度思考再回答；质量更高，但更慢、更费 token">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 00-4 12.7c.6.5 1 1.2 1 2.3h6c0-1.1.4-1.8 1-2.3A7 7 0 0012 2z"/></svg>
+            <span>深度思考</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="chatScroll" class="chat-scroll">
+        <section id="welcome" class="welcome">
+          <div class="welcome-inner">
+            <div class="welcome-orb" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 2l2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3L12 2z" fill="currentColor"/></svg>
+            </div>
+            <p class="welcome-eyebrow">YOUR KEY · YOUR BALANCE · YOUR CHAT</p>
+            <h2 id="greeting">今天想聊点什么？</h2>
+            <p class="welcome-sub">这里的每条回答都由 DeepSeek API 生成，用量直接记在<strong>你自己的开放平台账户</strong>上。</p>
+            <div class="suggestions" id="suggestions">
+              <button class="suggestion" type="button" data-prompt="帮我把这句话润色得更自然、更像朋友间说的话：‘明天我有事去不了了，不好意思。’">
+                <span class="sug-emoji" aria-hidden="true">✍️</span>
+                <span><strong>帮我润色一段话</strong><small>更自然，更像真人说的</small></span>
+              </button>
+              <button class="suggestion" type="button" data-prompt="给我想 5 个周末放松的好点子，要具体、容易做到，不要只是‘多运动’这种空话。">
+                <span class="sug-emoji" aria-hidden="true">💡</span>
+                <span><strong>给我想几个好点子</strong><small>周末放松，具体又容易做到</small></span>
+              </button>
+              <button class="suggestion" type="button" data-prompt="请用大白话解释一下什么是 API，最好举一个生活里的例子。">
+                <span class="sug-emoji" aria-hidden="true">🧠</span>
+                <span><strong>用大白话讲个概念</strong><small>比如：什么是 API？</small></span>
+              </button>
+              <button class="suggestion" type="button" data-prompt="帮我安排一顿简单的晚餐，一荤一素一汤，适合新手做，再列一下要买什么。">
+                <span class="sug-emoji" aria-hidden="true">🍽️</span>
+                <span><strong>安排一顿晚饭</strong><small>一荤一素一汤，新手也会做</small></span>
+              </button>
+            </div>
+            <p class="welcome-foot">回复下方会显示本次 token 用量与估算费用，侧边栏可以随时查官方余额。</p>
+          </div>
+        </section>
+        <section id="messages" class="messages" aria-live="polite"></section>
+      </div>
+
+      <button id="scrollBottomBtn" class="scroll-bottom-btn hidden" type="button" aria-label="回到底部" title="回到底部">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+      </button>
+
+      <footer class="composer-area">
+        <div class="composer-inner">
+          <div id="composer" class="composer">
+            <textarea id="input" rows="1" placeholder="给 DeepSeek 发消息…" aria-label="输入消息" autocomplete="off" autocapitalize="sentences" spellcheck="false"></textarea>
+            <button id="sendBtn" class="send-btn" type="button" aria-label="发送" title="发送">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+            </button>
+            <button id="stopBtn" class="send-btn stop-btn hidden" type="button" aria-label="停止生成" title="停止生成">
+              <svg viewBox="0 0 24 24" width="18" height="18"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>
+            </button>
+          </div>
+          <div class="composer-meta">
+            <span id="composerMode">Flash · 快速回答</span>
+            <span class="meta-dot" aria-hidden="true">·</span>
+            <span>回复由 AI 生成，重要信息请核实</span>
+          </div>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- 设置 -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card settings-card">
+      <div class="modal-head">
+        <div>
+          <p class="modal-kicker">设置</p>
+          <h2 id="settingsTitle">我的 DeepSeek</h2>
+        </div>
+        <button id="closeSettingsBtn" class="icon-btn modal-x" type="button" aria-label="关闭设置">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <section class="settings-section">
+          <h3>账户与安全</h3>
+          <div class="setting-block">
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">API Key</div>
+                <div class="setting-desc">用访问口令加密后只保存在这台手机上；页面只显示掩码。</div>
+              </div>
+              <code id="maskedKey" class="key-mask">sk-••••••••••••</code>
+            </div>
+            <div class="inline-form">
+              <input id="newKeyInput" type="password" placeholder="需要更换时，粘贴新的 API Key" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="新的 API Key">
+              <button id="saveKeyBtn" class="secondary-btn" type="button">更换 Key</button>
+            </div>
+          </div>
+          <div class="setting-block">
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">访问口令</div>
+                <div class="setting-desc">修改后会立刻用新口令重新加密本机的 Key；下次打开要用新口令解锁。</div>
+              </div>
+            </div>
+            <div class="inline-form">
+              <input id="newPassInput" type="password" placeholder="新口令，至少 4 位" autocomplete="new-password" aria-label="新的访问口令">
+              <button id="savePassBtn" class="secondary-btn" type="button">修改口令</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <h3>用量与余额</h3>
+          <div class="info-panel">
+            <div class="info-panel-row"><span>当前官方余额</span><strong id="settingsBalanceText">—</strong></div>
+            <p>每条回复下方的 token 回执，来自 DeepSeek 接口返回的真实 <code>usage</code>。金额按官方 2026‑12‑18 公示价和当前时段估算（未单独判断法定节假日），实际扣费以开放平台账单为准。</p>
+            <p>如果没看到余额立刻变化：短对话可能只花几分钱甚至几厘钱，且赠送余额会先扣。到官方的「用量信息」页能看到每一笔 token 记录。</p>
+          </div>
+          <div class="link-row">
+            <a class="secondary-btn link-btn" href="https://platform.deepseek.com/usage" target="_blank" rel="noopener noreferrer">查看官方用量明细 ↗</a>
+            <a class="secondary-btn link-btn" href="https://platform.deepseek.com/top_up" target="_blank" rel="noopener noreferrer">去开放平台充值 ↗</a>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <h3>对话偏好</h3>
+          <label class="setting-field" for="effortSelect">
+            <span class="setting-title">深度思考强度</span>
+            <span class="setting-desc">只有在顶部「深度思考」打开时才生效。</span>
+            <select id="effortSelect">
+              <option value="low">low · 快一点，省一点</option>
+              <option value="high">high · 官方默认，推荐</option>
+              <option value="max">max · 想得最久最深</option>
+            </select>
+          </label>
+          <label class="setting-field" for="systemPromptInput">
+            <span class="setting-title">角色设定 / 系统提示词 <em>可选</em></span>
+            <span class="setting-desc">每次对话都会带上。比如规定回答语言、语气或身份。</span>
+            <textarea id="systemPromptInput" rows="3" maxlength="20000" placeholder="例如：请始终用简体中文回答，语气自然、直接，少说客套话。"></textarea>
+          </label>
+          <p id="settingsSavedHint" class="saved-hint">修改会自动保存在这个浏览器里。</p>
+        </section>
+
+        <section class="settings-section">
+          <h3>手机与数据</h3>
+          <div class="setting-row phone-row">
+            <div>
+              <div class="setting-title">添加到主屏幕</div>
+              <div class="setting-desc">在 iPhone Safari 里点底部的「分享」→「添加到主屏幕」，以后从桌面图标打开。</div>
+            </div>
+          </div>
+          <div class="link-row">
+            <button id="exportBtn" class="secondary-btn" type="button">导出全部对话</button>
+            <button id="clearAllBtn" class="secondary-btn danger-text" type="button">清空全部对话</button>
+          </div>
+          <p class="settings-note">聊天记录和加密后的 API Key 都只保存在这台手机的浏览器里。没有中间服务器；请求只发往 <code>api.deepseek.com</code>。清除 Safari 的网站数据会同时删除本机的 Key 和聊天记录，重要对话请先导出。</p>
+        </section>
+
+        <div class="settings-footer">
+          <button id="logoutBtn" class="danger-btn" type="button">锁定应用</button>
+          <button id="closeSettingsBtn2" class="primary-btn small" type="button">完成</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript><p style="padding:24px;color:#fff">这个页面需要启用 JavaScript 才能使用。</p></noscript>
+
+  <script src="./vendor/marked.min.js"></script>
+  <script src="./vendor/purify.min.js"></script>
+  <script src="./local-api.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
