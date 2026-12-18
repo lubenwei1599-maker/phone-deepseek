@@ -6,6 +6,11 @@
   const APP_ID = 'phone-deepseek';
   const STORAGE_KEY = 'phone-deepseek.v1';
   const MAX_INPUT_CHARS = 200_000;
+  const MAX_IMAGES_PER_MESSAGE = 4;
+  const MAX_IMAGE_SIDE = 1600;
+  const IMAGE_JPEG_QUALITY = 0.86;
+  const IMAGE_DB_NAME = 'phone-deepseek-media';
+  const IMAGE_STORE_NAME = 'images';
 
   const MODEL_INFO = {
     'deepseek-flash': { short: 'Flash', name: 'DeepSeek Flash' },
@@ -53,6 +58,11 @@
   let streamRaf = null;
   let balance = { data: null, error: null, loading: false, fetchedAt: 0 };
   let lastFocusedBeforeModal = null;
+  let pendingImages = []; // 待发送的图片：{ id, dataUrl, width, height, name, size }
+  let isProcessingImages = false;
+  const imageCache = new Map(); // id -> dataUrl（IndexedDB 的内存缓存）
+  let imageDb = null;
+  let imageDbPromise = null;
 
   let state = loadState();
 
@@ -194,6 +204,225 @@
     } catch {
       return false;
     }
+  }
+
+  // ─────────────────────────────────────────────
+  // 图片：IndexedDB 本地存储 + 发送前压缩
+  // ─────────────────────────────────────────────
+
+  function openImageDb() {
+    if (imageDb) return Promise.resolve(imageDb);
+    if (imageDbPromise) return imageDbPromise;
+    imageDbPromise = new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) {
+        reject(new Error('indexedDB unavailable'));
+        return;
+      }
+      let request;
+      try {
+        request = indexedDB.open(IMAGE_DB_NAME, 1);
+      } catch (err) {
+        reject(err);
+        return;
+      }
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(IMAGE_STORE_NAME)) db.createObjectStore(IMAGE_STORE_NAME);
+      };
+      request.onsuccess = () => {
+        imageDb = request.result;
+        resolve(imageDb);
+      };
+      request.onerror = () => reject(request.error || new Error('indexedDB open error'));
+      request.onblocked = () => reject(new Error('indexedDB blocked'));
+    }).catch((err) => {
+      imageDbPromise = null;
+      throw err;
+    });
+    return imageDbPromise;
+  }
+
+  async function idbPutImage(id, dataUrl) {
+    const db = await openImageDb();
+    await new Promise((resolve, reject) => {
+      let tx;
+      try {
+        tx = db.transaction(IMAGE_STORE_NAME, 'readwrite');
+      } catch (err) {
+        reject(err);
+        return;
+      }
+      tx.objectStore(IMAGE_STORE_NAME).put({ dataUrl, createdAt: Date.now() }, id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('image save failed'));
+      tx.onabort = () => reject(tx.error || new Error('image save aborted'));
+    });
+  }
+
+  async function idbGetImage(id) {
+    const db = await openImageDb();
+    return new Promise((resolve, reject) => {
+      let tx;
+      try {
+        tx = db.transaction(IMAGE_STORE_NAME, 'readonly');
+      } catch (err) {
+        reject(err);
+        return;
+      }
+      const req = tx.objectStore(IMAGE_STORE_NAME).get(id);
+      req.onsuccess = () => resolve(req.result && req.result.dataUrl ? req.result.dataUrl : null);
+      req.onerror = () => reject(req.error || new Error('image read failed'));
+    });
+  }
+
+  async function idbDeleteImages(ids) {
+    if (!ids || !ids.length) return;
+    const db = await openImageDb();
+    await new Promise((resolve, reject) => {
+      let tx;
+      try {
+        tx = db.transaction(IMAGE_STORE_NAME, 'readwrite');
+      } catch (err) {
+        reject(err);
+        return;
+      }
+      const store = tx.objectStore(IMAGE_STORE_NAME);
+      for (const id of ids) store.delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('image delete failed'));
+      tx.onabort = () => reject(tx.error || new Error('image delete aborted'));
+    });
+  }
+
+  async function idbClearImages() {
+    const db = await openImageDb();
+    await new Promise((resolve, reject) => {
+      let tx;
+      try {
+        tx = db.transaction(IMAGE_STORE_NAME, 'readwrite');
+      } catch (err) {
+        reject(err);
+        return;
+      }
+      tx.objectStore(IMAGE_STORE_NAME).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('image clear failed'));
+      tx.onabort = () => reject(tx.error || new Error('image clear aborted'));
+    });
+  }
+
+  async function getImageData(id) {
+    if (imageCache.has(id)) return imageCache.get(id);
+    try {
+      const data = await idbGetImage(id);
+      if (data) {
+        imageCache.set(id, data);
+        return data;
+      }
+    } catch {}
+    return null;
+  }
+
+  async function deleteImagesQuietly(ids) {
+    if (!ids || !ids.length) return;
+    for (const id of ids) imageCache.delete(id);
+    try { await idbDeleteImages(ids); } catch {}
+  }
+
+  async function clearImagesQuietly() {
+    imageCache.clear();
+    try { await idbClearImages(); } catch {}
+  }
+
+  function collectImageIds(chats) {
+    const ids = [];
+    for (const chat of chats || []) {
+      for (const msg of chat.messages || []) {
+        if (Array.isArray(msg.images)) {
+          for (const im of msg.images) {
+            if (im && im.id) ids.push(im.id);
+          }
+        }
+      }
+    }
+    return ids;
+  }
+
+  async function closeAndDeleteImageDb() {
+    imageCache.clear();
+    imageDbPromise = null;
+    if (imageDb) {
+      try { imageDb.close(); } catch {}
+      imageDb = null;
+    }
+    if (!('indexedDB' in window)) return;
+    await new Promise((resolve) => {
+      try {
+        const req = indexedDB.deleteDatabase(IMAGE_DB_NAME);
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+        req.onblocked = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(reader.error || new Error('read failed'));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function loadImageFromBlob(blob) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('decode failed'));
+      };
+      img.src = url;
+    });
+  }
+
+  /** 把用户选择的一张图片压成长边 ≤1600px 的 JPEG。Safari 能解码的 HEIC 也会在这里被转成 JPEG。 */
+  async function compressImageFile(file) {
+    const img = await loadImageFromBlob(file);
+    const sw = img.naturalWidth || img.width;
+    const sh = img.naturalHeight || img.height;
+    if (!sw || !sh) throw new Error('empty image');
+    const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(sw, sh));
+    const w = Math.max(1, Math.round(sw * scale));
+    const h = Math.max(1, Math.round(sh * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('no canvas');
+    // 透明 PNG 转 JPEG 时先铺白底，避免变成黑底。
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', IMAGE_JPEG_QUALITY));
+    if (!blob) throw new Error('encode failed');
+    const dataUrl = await blobToDataUrl(blob);
+    return {
+      id: uid(),
+      dataUrl,
+      width: w,
+      height: h,
+      name: file.name || 'image.jpg',
+      size: blob.size,
+      createdAt: Date.now(),
+    };
   }
 
   function showFormError(node, message) {
@@ -469,10 +698,15 @@
 
   function updateComposerState() {
     const input = $('input');
-    const empty = input.value.trim().length === 0;
+    const empty = input.value.trim().length === 0 && pendingImages.length === 0;
+    const attachBtn = $('attachBtn');
+    if (attachBtn) {
+      attachBtn.disabled = isBusy || isProcessingImages;
+      attachBtn.classList.toggle('busy', isProcessingImages);
+    }
     $('sendBtn').classList.toggle('hidden', isBusy);
     $('stopBtn').classList.toggle('hidden', !isBusy);
-    $('sendBtn').disabled = empty || isBusy;
+    $('sendBtn').disabled = empty || isBusy || isProcessingImages;
     $('stopBtn').disabled = false;
   }
 
@@ -771,12 +1005,56 @@
     requestAnimationFrame(() => scrollToBottom(false));
   }
 
+  function markImageMissing(button) {
+    button.classList.add('missing');
+    button.disabled = true;
+    button.replaceChildren(el('span', 'img-missing', '图片已失效'));
+  }
+
+  function createUserBubble(msg) {
+    if (!Array.isArray(msg.images) || !msg.images.length) {
+      return el('div', 'user-bubble', msg.content);
+    }
+    const bubble = el('div', 'user-bubble has-images');
+    const grid = el('div', 'bubble-images' + (msg.images.length === 1 ? ' single' : ''));
+    for (const image of msg.images) {
+      const button = el('button', 'bubble-image-btn');
+      button.type = 'button';
+      button.dataset.imageId = image.id;
+      button.setAttribute('aria-label', '查看图片大图');
+      const imgEl = document.createElement('img');
+      imgEl.alt = image.name || '用户发送的图片';
+      imgEl.loading = 'lazy';
+      imgEl.decoding = 'async';
+      button.append(imgEl);
+      getImageData(image.id).then((data) => {
+        if (data) imgEl.src = data;
+        else markImageMissing(button);
+      }).catch(() => markImageMissing(button));
+      grid.append(button);
+    }
+    bubble.append(grid);
+    if (msg.content && msg.content.trim()) bubble.append(el('div', 'bubble-text', msg.content));
+    return bubble;
+  }
+
+  async function openImageViewer(id, alt) {
+    const data = await getImageData(id);
+    if (!data) {
+      toast('这张图片已失效');
+      return;
+    }
+    const img = $('imageViewerImg');
+    img.src = data;
+    img.alt = alt || '图片大图';
+    openModal($('imageViewer'));
+  }
+
   function createMessageRow(msg, isLast) {
     const row = el('div', 'msg-row ' + msg.role);
     row.dataset.id = msg.id;
     if (msg.role === 'user') {
-      const bubble = el('div', 'user-bubble', msg.content);
-      row.append(bubble);
+      row.append(createUserBubble(msg));
       return row;
     }
 
@@ -969,9 +1247,11 @@
     const chat = state.chats.find((c) => c.id === id);
     if (!chat) return;
     if (chat.messages.length && !window.confirm(`删除对话「${chat.title || '新对话'}」？删除后无法恢复。`)) return;
+    const imageIds = collectImageIds([chat]);
     state.chats = state.chats.filter((c) => c.id !== id);
     if (state.activeId === id) state.activeId = null;
     saveState();
+    if (imageIds.length) deleteImagesQuietly(imageIds);
     renderAll();
     toast('对话已删除');
   }
@@ -986,10 +1266,29 @@
     const startedAt = performance.now();
     try {
       const apiMessages = [];
+      const supportsVision = msg.model === 'deepseek-flash';
       for (const m of chat.messages) {
         if (m === msg || m.pending) continue;
         if (m.role === 'user') {
-          apiMessages.push({ role: 'user', content: m.content });
+          const imgs = Array.isArray(m.images) ? m.images : [];
+          const text = typeof m.content === 'string' ? m.content : '';
+          if (imgs.length && supportsVision) {
+            const parts = [{ type: 'text', text: text.trim() ? text : '请看这张图片。' }];
+            for (const im of imgs) {
+              const data = await getImageData(im.id).catch(() => null);
+              if (data) parts.push({ type: 'image_url', image_url: { url: data, detail: 'auto' } });
+            }
+            if (parts.length > 1) {
+              apiMessages.push({ role: 'user', content: parts });
+            } else {
+              apiMessages.push({ role: 'user', content: (text ? text + '\n' : '') + `[这条消息带有 ${imgs.length} 张图片，但本机图片数据已丢失]` });
+            }
+          } else if (imgs.length) {
+            const modelName = msg.model === 'deepseek-v4-pro' ? 'DeepSeek V4 Pro' : '当前模型';
+            apiMessages.push({ role: 'user', content: (text ? text + '\n' : '') + `[这条消息原本带有 ${imgs.length} 张图片；现在选的是 ${modelName}，不支持看图，所以看不到图片内容]` });
+          } else {
+            apiMessages.push({ role: 'user', content: text });
+          }
         } else if (m.role === 'assistant' && m.content.trim() && !m.error && !m.stopped) {
           apiMessages.push({ role: 'assistant', content: m.content });
         }
@@ -1124,9 +1423,10 @@
   }
 
   async function sendMessage(rawText) {
-    if (isBusy) return;
+    if (isBusy || isProcessingImages) return;
     const content = String(rawText ?? $('input').value).trim();
-    if (!content) return;
+    const imagesToSend = pendingImages.slice();
+    if (!content && imagesToSend.length === 0) return;
     if (!status || !status.authenticated) {
       showScreen('login');
       return;
@@ -1135,16 +1435,42 @@
       toast('这条消息太长了，请分成几段发送（最多 20 万字）。');
       return;
     }
+    if (imagesToSend.length && state.settings.model !== 'deepseek-flash') {
+      state.settings.model = 'deepseek-flash';
+      saveState();
+      renderHeader();
+      toast('图片理解只支持 DeepSeek Flash，已自动切换');
+    }
+    if (imagesToSend.length) {
+      const storedIds = [];
+      try {
+        for (const image of imagesToSend) {
+          await idbPutImage(image.id, image.dataUrl);
+          storedIds.push(image.id);
+          imageCache.set(image.id, image.dataUrl);
+        }
+      } catch {
+        await deleteImagesQuietly(storedIds);
+        toast('图片保存失败：浏览器可能禁用了本地存储或空间不足。请退出无痕模式后再试。');
+        return;
+      }
+    }
     let chat = activeChat();
     const now = Date.now();
+    const titleSource = content || '图片对话';
     if (!chat) {
-      chat = { id: uid(), title: deriveTitle(content), createdAt: now, updatedAt: now, messages: [] };
+      chat = { id: uid(), title: deriveTitle(titleSource), createdAt: now, updatedAt: now, messages: [] };
       state.chats.unshift(chat);
       state.activeId = chat.id;
     } else {
       state.chats = [chat, ...state.chats.filter((c) => c.id !== chat.id)];
     }
     const userMsg = { id: uid(), role: 'user', content, createdAt: now };
+    if (imagesToSend.length) {
+      userMsg.images = imagesToSend.map((im) => ({
+        id: im.id, width: im.width, height: im.height, name: im.name, size: im.size,
+      }));
+    }
     const assistantMsg = {
       id: uid(),
       role: 'assistant',
@@ -1158,9 +1484,11 @@
     };
     chat.messages.push(userMsg, assistantMsg);
     chat.updatedAt = now;
-    if (!chat.title || chat.title === '新对话') chat.title = deriveTitle(content);
+    if (!chat.title || chat.title === '新对话') chat.title = deriveTitle(titleSource);
 
     $('input').value = '';
+    pendingImages = [];
+    renderPendingAttachments();
     autoResizeInput();
     saveState();
     isBusy = true;
@@ -1258,6 +1586,8 @@
 
   function closeAllModals() {
     $('settingsModal').classList.add('hidden');
+    const viewer = $('imageViewer');
+    if (viewer) viewer.classList.add('hidden');
     lastFocusedBeforeModal = null;
   }
 
@@ -1360,17 +1690,22 @@
     closeModelMenu();
     balance = { data: null, error: null, loading: false, fetchedAt: 0 };
     if (status) { status.authenticated = false; status.maskedKey = undefined; }
+    pendingImages = [];
+    renderPendingAttachments();
     showScreen('login');
     toast('已锁定应用');
   }
 
-  function resetLocalApp() {
+  async function resetLocalApp() {
     if (!window.confirm('这会清除这台手机上保存的 API Key（之后要重新填写）和全部聊天记录，且无法恢复。确定继续吗？')) return;
     try {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem('phone-deepseek-standalone.credentials.v1');
       sessionStorage.clear();
     } catch {}
+    pendingImages = [];
+    renderPendingAttachments();
+    await closeAndDeleteImageDb();
     location.reload();
   }
 
@@ -1407,9 +1742,11 @@
       return;
     }
     if (!window.confirm('确定清空全部对话吗？此操作无法恢复，建议先导出备份。')) return;
+    const imageIds = collectImageIds(state.chats);
     state.chats = [];
     state.activeId = null;
     saveState();
+    if (imageIds.length) deleteImagesQuietly(imageIds);
     renderAll();
     toast('已清空全部对话');
   }
@@ -1426,6 +1763,78 @@
   function closeSidebar() {
     $('sidebar').classList.remove('open');
     $('sidebarBackdrop').classList.remove('show');
+  }
+
+  function renderPendingAttachments() {
+    const bar = $('composerAttachments');
+    if (!bar) return;
+    bar.replaceChildren();
+    bar.classList.toggle('hidden', pendingImages.length === 0);
+    for (const image of pendingImages) {
+      const item = el('div', 'attachment-item');
+      const thumb = document.createElement('img');
+      thumb.src = image.dataUrl;
+      thumb.alt = image.name || '待发送图片';
+      const remove = el('button', 'attachment-remove', '×');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', '移除这张图片');
+      remove.addEventListener('click', () => removePendingImage(image.id));
+      item.append(thumb, remove);
+      bar.append(item);
+    }
+  }
+
+  function removePendingImage(id) {
+    pendingImages = pendingImages.filter((image) => image.id !== id);
+    renderPendingAttachments();
+    updateComposerState();
+  }
+
+  async function handleImageFiles(fileList) {
+    if (!fileList || !fileList.length || isBusy || isProcessingImages) return;
+    const files = Array.from(fileList);
+    const slots = MAX_IMAGES_PER_MESSAGE - pendingImages.length;
+    if (slots <= 0) {
+      toast(`每条消息最多带 ${MAX_IMAGES_PER_MESSAGE} 张图片`);
+      return;
+    }
+    const take = files.slice(0, slots);
+    const trimmed = files.length > slots;
+    isProcessingImages = true;
+    updateComposerState();
+    toast('正在处理图片…');
+    let added = 0;
+    let failed = 0;
+    for (const file of take) {
+      try {
+        const processed = await compressImageFile(file);
+        pendingImages.push(processed);
+        added += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    isProcessingImages = false;
+    let switched = false;
+    if (added > 0 && state.settings.model !== 'deepseek-flash') {
+      state.settings.model = 'deepseek-flash';
+      saveState();
+      renderHeader();
+      switched = true;
+    }
+    renderPendingAttachments();
+    updateComposerState();
+    if (added === 0) {
+      toast('图片读取失败：请换一张 JPG / PNG 图片，或直接截图后再发');
+    } else if (failed > 0) {
+      toast(`已添加 ${added} 张图片，有 ${failed} 张读取失败`);
+    } else if (switched) {
+      toast('已添加图片，并切换到 DeepSeek Flash（看图需要 Flash）');
+    } else if (trimmed) {
+      toast(`每条消息最多 ${MAX_IMAGES_PER_MESSAGE} 张图片，已保留前 ${added} 张`);
+    } else {
+      toast(`已添加 ${added} 张图片`);
+    }
   }
 
   function autoResizeInput() {
@@ -1495,6 +1904,23 @@
     $('input').addEventListener('keydown', onInputKeydown);
     $('sendBtn').addEventListener('click', () => { if (!isBusy) sendMessage($('input').value); });
     $('stopBtn').addEventListener('click', stopGeneration);
+    $('attachBtn').addEventListener('click', () => {
+      if (isBusy || isProcessingImages) return;
+      $('imageInput').click();
+    });
+    $('imageInput').addEventListener('change', (event) => {
+      const files = event.target.files ? Array.from(event.target.files) : [];
+      event.target.value = '';
+      if (files.length) handleImageFiles(files);
+    });
+    $('input').addEventListener('paste', (event) => {
+      const items = event.clipboardData && event.clipboardData.items ? Array.from(event.clipboardData.items) : [];
+      const files = items.filter((item) => item.kind === 'file' && item.type.startsWith('image/')).map((item) => item.getAsFile()).filter(Boolean);
+      if (files.length) {
+        event.preventDefault();
+        handleImageFiles(files);
+      }
+    });
 
     // 推荐问题
     $('suggestions').addEventListener('click', (event) => {
@@ -1506,6 +1932,12 @@
 
     // 消息操作（事件代理）
     $('messages').addEventListener('click', (event) => {
+      const imageBtn = event.target.closest('.bubble-image-btn');
+      if (imageBtn && !imageBtn.disabled) {
+        const inner = imageBtn.querySelector('img');
+        openImageViewer(imageBtn.dataset.imageId, inner && inner.alt);
+        return;
+      }
       const codeBtn = event.target.closest('.code-copy');
       if (codeBtn) {
         const pre = codeBtn.closest('.code-block')?.querySelector('pre code');
@@ -1591,10 +2023,17 @@
     $('logoutBtn').addEventListener('click', logout);
     $('resetLocalBtn').addEventListener('click', resetLocalApp);
 
+    // 大图查看
+    $('closeImageViewerBtn').addEventListener('click', () => closeModal($('imageViewer')));
+    $('imageViewer').addEventListener('click', (event) => {
+      if (event.target === $('imageViewer')) closeModal($('imageViewer'));
+    });
+
     // 键盘 Esc
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
-      if (!$('settingsModal').classList.contains('hidden')) closeModal($('settingsModal'));
+      if (!$('imageViewer').classList.contains('hidden')) closeModal($('imageViewer'));
+      else if (!$('settingsModal').classList.contains('hidden')) closeModal($('settingsModal'));
       else if (!$('modelMenu').classList.contains('hidden')) closeModelMenu();
       else closeSidebar();
     });

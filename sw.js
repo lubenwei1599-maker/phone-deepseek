@@ -2,7 +2,7 @@
  * 所有路径都用相对路径，所以放在 username.github.io/仓库名/ 这样的子目录也能正常工作。
  */
 
-const CACHE_NAME = 'phone-deepseek-standalone-shell-v1';
+const CACHE_NAME = 'phone-deepseek-standalone-shell-v2';
 const SHELL = [
   './',
   './index.html',

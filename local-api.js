@@ -176,7 +176,7 @@
       return json({
         app: 'phone-deepseek',
         edition: 'standalone',
-        version: '1.0.0-standalone',
+        version: '1.1.0-standalone',
         configured: !!loadCredential(),
         authenticated: !!session,
         maskedKey: session ? session.mask : undefined,
@@ -345,16 +345,46 @@
       if (messages.length > MAX_MESSAGES) return apiError(400, '对话太长了，请新开一个对话');
       if (!MODELS.has(model)) return apiError(400, '不支持的模型');
       let total = 0;
+      let imageCount = 0;
       const cleaned = [];
       for (const m of messages) {
         if (!m || typeof m !== 'object') return apiError(400, '消息格式不正确');
         if (m.role !== 'user' && m.role !== 'assistant') return apiError(400, '消息角色不正确');
-        if (typeof m.content !== 'string') return apiError(400, '消息内容不正确');
-        total += m.content.length;
-        if (total > MAX_TOTAL_CHARS) return apiError(400, '对话太长了，请新开一个对话');
-        cleaned.push({ role: m.role, content: m.content });
+        if (typeof m.content === 'string') {
+          total += m.content.length;
+          if (total > MAX_TOTAL_CHARS) return apiError(400, '对话太长了，请新开一个对话');
+          cleaned.push({ role: m.role, content: m.content });
+          continue;
+        }
+        // 带图片的 user 消息使用 OpenAI 兼容的 content 数组：text + image_url(data URL)
+        if (m.role !== 'user' || !Array.isArray(m.content)) return apiError(400, '消息内容不正确');
+        const parts = [];
+        for (const part of m.content) {
+          if (!part || typeof part !== 'object') return apiError(400, '消息内容不正确');
+          if (part.type === 'text' && typeof part.text === 'string') {
+            total += part.text.length;
+            if (total > MAX_TOTAL_CHARS) return apiError(400, '对话太长了，请新开一个对话');
+            parts.push({ type: 'text', text: part.text });
+          } else if (
+            part.type === 'image_url' && part.image_url &&
+            typeof part.image_url.url === 'string' &&
+            /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,/i.test(part.image_url.url)
+          ) {
+            imageCount += 1;
+            if (imageCount > 32) return apiError(400, '图片太多了，请新开一个对话');
+            const detail = ['low', 'high', 'original', 'auto'].includes(part.image_url.detail) ? part.image_url.detail : 'auto';
+            parts.push({ type: 'image_url', image_url: { url: part.image_url.url, detail } });
+          } else {
+            return apiError(400, '消息内容不正确');
+          }
+        }
+        if (!parts.length) return apiError(400, '消息内容不正确');
+        cleaned.push({ role: 'user', content: parts });
       }
       if (cleaned[cleaned.length - 1].role !== 'user') return apiError(400, '最后一条消息必须来自用户');
+      if (imageCount > 0 && model !== 'deepseek-flash') {
+        return apiError(400, '当前模型不支持图片理解，请在模型菜单切换到 DeepSeek Flash 后再试。');
+      }
 
       const outgoing = {
         model,
